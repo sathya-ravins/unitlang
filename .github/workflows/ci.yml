@@ -1,0 +1,50 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Python (runs only when the repo has a pyproject.toml)
+      - if: hashFiles('pyproject.toml') != ''
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - if: hashFiles('pyproject.toml') != ''
+        run: uv sync --frozen --all-extras
+      - if: hashFiles('pyproject.toml') != ''
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+          uv run mypy src
+          uv run pytest --cov --cov-report=term
+
+      # Node (runs only when the repo has a package.json)
+      - if: hashFiles('package.json') != ''
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - if: hashFiles('package.json') != ''
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+          npm test
+
+      - name: style check
+        run: bash tools/style-check.sh

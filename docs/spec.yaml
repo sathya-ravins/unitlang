@@ -1,0 +1,26 @@
+id: 20
+slug: unitlang
+title: "Build Your Own Programming Language (Interpreter / Compiler)"
+domain: "Core CS / Compilers"
+cloud: "Static hosting (GitHub Pages)"
+pitch: "A small language where units of measure are part of the type system, with a browser playground that can step backwards through execution."
+local: "Fully local; WebAssembly build for the playground."
+logins: ["None"]
+style:
+  name: "Bauhaus"
+  framework: "Rust to WASM + vanilla TS playground"
+  notes: "Primary colours, geometric shapes as section markers, strict sans-serif, playful but orderly."
+stack:
+  - {name: "Rust", area: core, why: "Enums and pattern matching fit ASTs; compiles to WebAssembly."}
+  - {name: "logos", area: lexer, why: "Fast lexer generator from token definitions."}
+  - {name: "Hand-written Pratt parser", area: parser, why: "Operator precedence made explicit; easier to explain than a generator."}
+  - {name: "ariadne", area: diagnostics, why: "Clear error messages with source spans."}
+  - {name: "wasm-bindgen + wasm-pack", area: web, why: "Exposes the interpreter to JavaScript."}
+  - {name: "insta", area: testing, why: "Snapshot tests for parser and error output."}
+unique:
+  - {name: "Units in the type system", what: "Numbers carry units (m, s, kg) and the checker rejects adding metres to seconds while allowing m/s*s.", why: "Catches a real class of bugs at compile time; few toy languages do it."}
+  - {name: "Reverse stepping", what: "The bytecode VM records state deltas so the playground can step backwards as well as forwards.", why: "Time-travel debugging, shown in a beginner-friendly way."}
+milestones: ["Lexer", "Parser", "Tree-walking interpreter", "Type and unit checker", "Bytecode VM", "Reverse stepping", "WASM playground"]
+concepts: ["Lexing and parsing", "ASTs", "Type checking", "Bytecode and stack machines", "Dimensional analysis"]
+interview: ["Why a Pratt parser?", "How do you unify units in multiplication?"]
+risks: ["Scope creep: freeze the feature list"]
