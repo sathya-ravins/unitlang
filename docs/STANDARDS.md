@@ -44,6 +44,15 @@ landscape", "not just X, it's Y", "in conclusion", "comprehensive solution",
 - Leave **"What I learned"** as headings only. You write it in your own words.
 - Citations and links must resolve. No invented references.
 
+## Images and visual design
+
+- Screenshots and GIFs in READMEs are real captures of the running app, never generated images.
+- No AI-generated illustrations, logos, avatars or stock "hero" art. Diagrams are Mermaid or drawn from code.
+- No default component-library look (stock shadcn theme, purple-blue gradients, glassy cards on every
+  page). Each project follows the style in its spec, with its own type scale, colours and spacing tokens.
+- Charts carry real data, direct labels and units; no decorative 3D or placeholder numbers.
+- Every UI meets WCAG 2.2 AA (contrast, keyboard use, focus states, reduced motion).
+
 ## Tests and quality gates (CI blocks the merge)
 
 - Unit tests for logic, integration tests against emulators, API contract tests.
