@@ -1,0 +1,98 @@
+---
+source: crates/unitlang/tests/lexer.rs
+expression: "rendered.join(\"\\n\")"
+---
+ 68..71  Let
+ 72..73  Ident("g")
+ 74..75  Assign
+ 76..80  Number(9.81)
+ 80..81  LBracket
+ 81..82  Ident("m")
+ 82..83  Slash
+ 83..84  Ident("s")
+ 84..85  Caret
+ 85..86  Number(2.0)
+ 86..87  RBracket
+ 87..88  Semicolon
+ 90..92  Fn
+ 93..98  Ident("range")
+ 98..99  LParen
+ 99..104 Ident("speed")
+104..105 Colon
+106..107 LBracket
+107..108 Ident("m")
+108..109 Slash
+109..110 Ident("s")
+110..111 RBracket
+111..112 Comma
+113..124 Ident("launch_sin2")
+124..125 Colon
+126..127 LBracket
+127..128 RBracket
+128..129 RParen
+130..132 Arrow
+133..134 LBracket
+134..135 Ident("m")
+135..136 RBracket
+137..138 LBrace
+143..149 Return
+150..155 Ident("speed")
+156..157 Star
+158..163 Ident("speed")
+164..165 Star
+166..177 Ident("launch_sin2")
+178..179 Slash
+180..181 Ident("g")
+181..182 Semicolon
+183..184 RBrace
+186..189 Let
+190..191 Ident("v")
+192..193 Assign
+194..196 Number(20.0)
+196..197 LBracket
+197..198 Ident("m")
+198..199 Slash
+199..200 Ident("s")
+200..201 RBracket
+201..202 Semicolon
+203..206 Let
+207..208 Ident("d")
+209..210 Assign
+211..216 Ident("range")
+216..217 LParen
+217..218 Ident("v")
+218..219 Comma
+220..223 Number(1.0)
+223..224 RParen
+224..225 Semicolon
+226..228 If
+229..230 Ident("d")
+231..233 GreaterEq
+234..236 Number(40.0)
+236..237 LBracket
+237..238 Ident("m")
+238..239 RBracket
+240..241 LBrace
+246..251 Ident("print")
+251..252 LParen
+252..270 Str("past the fence: ")
+270..271 Comma
+272..273 Ident("d")
+273..274 RParen
+274..275 Semicolon
+276..277 RBrace
+278..282 Else
+283..284 LBrace
+289..294 Ident("print")
+294..295 LParen
+295..306 Str("short by ")
+306..307 Comma
+308..310 Number(40.0)
+310..311 LBracket
+311..312 Ident("m")
+312..313 RBracket
+314..315 Minus
+316..317 Ident("d")
+317..318 RParen
+318..319 Semicolon
+320..321 RBrace

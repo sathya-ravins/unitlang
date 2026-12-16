@@ -1,0 +1,14 @@
+// How far does a ball travel when thrown at 20 m/s and 45 degrees?
+let g = 9.81[m/s^2];
+
+fn range(speed: [m/s], launch_sin2: []) -> [m] {
+    return speed * speed * launch_sin2 / g;
+}
+
+let v = 20[m/s];
+let d = range(v, 1.0);
+if d >= 40[m] {
+    print("past the fence: ", d);
+} else {
+    print("short by ", 40[m] - d);
+}
