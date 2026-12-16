@@ -1,0 +1,12 @@
+---
+source: crates/unitlang/tests/parser.rs
+assertion_line: 188
+expression: "render_all(\"while t < 10[s] {\\n  t = t + 1[s];\\n\")"
+---
+Error: expected `}` to close the block, found end of input
+   ╭─[ input.ul:2:17 ]
+   │
+ 2 │   t = t + 1[s];
+   │                 │ 
+   │                 ╰─ expected `}` to close the block
+───╯

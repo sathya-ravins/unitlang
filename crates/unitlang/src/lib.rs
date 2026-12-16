@@ -1,3 +1,6 @@
 //! unitlang: a small language where units of measure are part of the type system.
 
+pub mod ast;
+pub mod diagnostics;
 pub mod lexer;
+pub mod parser;

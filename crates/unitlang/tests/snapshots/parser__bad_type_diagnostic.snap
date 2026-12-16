@@ -1,0 +1,14 @@
+---
+source: crates/unitlang/tests/parser.rs
+assertion_line: 183
+expression: "render_all(\"fn f(x: metres) { return x; }\")"
+---
+Error: expected a type, found `metres`
+   ╭─[ input.ul:1:9 ]
+   │
+ 1 │ fn f(x: metres) { return x; }
+   │         ───┬──  
+   │            ╰──── expected a type
+   │ 
+   │ Note: a type is a unit in brackets such as `[m/s]`, `[]`, `bool` or `str`
+───╯

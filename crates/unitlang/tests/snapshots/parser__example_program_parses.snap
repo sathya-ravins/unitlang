@@ -1,0 +1,13 @@
+---
+source: crates/unitlang/tests/parser.rs
+assertion_line: 173
+expression: sexpr(source)
+---
+(let g 9.81[(/ m (^ s 2))])
+(fn range (speed: [(/ m s)] launch_sin2: [1]) -> [m] (block
+  (return (/ (* (* speed speed) launch_sin2) g))))
+(let v 20[(/ m s)])
+(let d (call range v 1))
+(if (>= d 40[m]) (block
+  (call print "past the fence: " d)) (block
+  (call print "short by " (- 40[m] d))))

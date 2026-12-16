@@ -1,0 +1,12 @@
+---
+source: crates/unitlang/tests/parser.rs
+assertion_line: 178
+expression: "render_all(\"let g = 9.81[m/s^2]\\nlet v = 20[m/s];\")"
+---
+Error: expected `;` after the `let`, found `let`
+   ╭─[ input.ul:1:20 ]
+   │
+ 1 │ let g = 9.81[m/s^2]
+   │                    │ 
+   │                    ╰─ add `;` here
+───╯
