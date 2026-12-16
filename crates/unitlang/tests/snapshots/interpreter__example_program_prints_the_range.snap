@@ -1,0 +1,5 @@
+---
+source: crates/unitlang/tests/interpreter.rs
+expression: output(source)
+---
+past the fence: 40.77471967380224 m

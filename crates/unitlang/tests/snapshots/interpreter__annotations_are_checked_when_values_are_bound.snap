@@ -1,0 +1,11 @@
+---
+source: crates/unitlang/tests/interpreter.rs
+expression: "rendered_error(\"fn speed(d: [m], t: [s]) -> [m/s] {\\n    return d / t;\\n}\\nprint(speed(2[s], 1[s]));\\n\")"
+---
+Error: argument `d` of `speed` must be [m], found [s]
+   ╭─[ input.ul:4:13 ]
+   │
+ 4 │ print(speed(2[s], 1[s]));
+   │             ──┬─  
+   │               ╰─── this is [s]
+───╯

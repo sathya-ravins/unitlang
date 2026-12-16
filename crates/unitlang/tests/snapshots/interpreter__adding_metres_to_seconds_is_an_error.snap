@@ -1,0 +1,13 @@
+---
+source: crates/unitlang/tests/interpreter.rs
+expression: "rendered_error(\"let d = 3[m];\\nlet t = 2[s];\\nprint(d + t);\\n\")"
+---
+Error: cannot add [m] and [s]
+   ╭─[ input.ul:3:7 ]
+   │
+ 3 │ print(d + t);
+   │       ──┬──  
+   │         ╰──── left is [m], right is [s]
+   │ 
+   │ Note: both sides need the same unit; multiply or divide to convert
+───╯
