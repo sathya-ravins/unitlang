@@ -1,23 +1,16 @@
 SAFE := tools/safe-run.sh
+RUST := PATH="/opt/homebrew/opt/rustup/bin:$$PATH"
 
-.PHONY: setup lint test check up down
-
-setup:
-	uv sync --all-extras
-	pre-commit install
+.PHONY: lint test check
 
 lint:
-	uv run ruff check . && uv run ruff format --check . && uv run mypy src
+	$(RUST) cargo fmt --check
+	$(RUST) cargo clippy --all-targets --locked -- -D warnings
+	bash tools/style-check.sh
 
 test:
-	$(SAFE) uv run pytest -n 2
+	$(RUST) $(SAFE) cargo test --locked
 
 check: lint test
 	gitleaks detect --no-banner
 	trivy fs --scanners vuln,misconfig,secret --severity HIGH,CRITICAL .
-
-up:
-	tools/containers.sh up && docker compose up -d
-
-down:
-	docker compose down
