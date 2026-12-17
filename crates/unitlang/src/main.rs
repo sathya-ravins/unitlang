@@ -1,10 +1,10 @@
 //! `unitlang check <file>` checks a program's types and units without running it.
-//! `unitlang run <file>` checks it, then runs it and prints its output.
+//! `unitlang run <file>` checks it, then runs it on the bytecode VM and prints its output.
 
 use std::process::ExitCode;
 
 use unitlang::diagnostics::Diagnostic;
-use unitlang::{checker, interpreter, parser};
+use unitlang::{checker, parser, vm};
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
@@ -42,7 +42,7 @@ fn main() -> ExitCode {
     }
 
     let mut output = String::new();
-    let result = interpreter::run(&program, &mut output);
+    let result = vm::run(&program, &mut output);
     print!("{output}");
     match result {
         Ok(()) => ExitCode::SUCCESS,

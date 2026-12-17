@@ -13,9 +13,9 @@ use crate::ast::{
     UnaryOp, UnitExpr,
 };
 use crate::diagnostics::Diagnostic;
-use crate::interpreter::ValueType;
 use crate::lexer::Span;
 use crate::units::{self, Dimension, SI_BASE_UNITS};
+use crate::value::ValueType;
 
 /// Checks `program` without running it.
 ///

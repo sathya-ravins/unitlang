@@ -7,3 +7,5 @@ pub mod interpreter;
 pub mod lexer;
 pub mod parser;
 pub mod units;
+pub mod value;
+pub mod vm;
