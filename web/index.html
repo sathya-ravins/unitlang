@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>unitlang playground</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <header class="masthead">
+      <h1>unitlang</h1>
+      <p>Numbers carry units. Step through a program forwards and backwards.</p>
+    </header>
+
+    <main class="grid">
+      <section class="editor-panel" aria-labelledby="source-title">
+        <h2 id="source-title" class="marker marker--circle">Source</h2>
+        <div class="editor">
+          <pre id="highlight" class="editor__layer" aria-hidden="true"></pre>
+          <textarea
+            id="source"
+            class="editor__input"
+            spellcheck="false"
+            autocapitalize="off"
+            aria-describedby="problems"
+          ></textarea>
+        </div>
+        <div class="toolbar" role="toolbar" aria-label="Stepping">
+          <button id="rewind" type="button">Rewind</button>
+          <button id="back-line" type="button">Back line</button>
+          <button id="back-step" type="button">Back instr.</button>
+          <button id="step" type="button">Step instr.</button>
+          <button id="step-line" type="button" class="primary">Step line</button>
+          <button id="run" type="button">Run</button>
+        </div>
+        <p id="status" class="status" role="status"></p>
+        <pre id="problems" class="problems"></pre>
+      </section>
+
+      <section aria-labelledby="frames-title">
+        <h2 id="frames-title" class="marker marker--square">Frames</h2>
+        <ol id="frames" class="frames"></ol>
+      </section>
+
+      <section aria-labelledby="stack-title">
+        <h2 id="stack-title" class="marker marker--triangle">Stack</h2>
+        <ol id="stack" class="values" reversed></ol>
+      </section>
+
+      <section aria-labelledby="globals-title">
+        <h2 id="globals-title" class="marker marker--square">Globals</h2>
+        <dl id="globals" class="globals"></dl>
+      </section>
+
+      <section aria-labelledby="output-title">
+        <h2 id="output-title" class="marker marker--circle">Output</h2>
+        <pre id="output" class="output"></pre>
+      </section>
+    </main>
+
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

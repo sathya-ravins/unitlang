@@ -3,7 +3,7 @@
 A small language where units of measure are part of the type system, with a browser playground that can step backwards through execution.
 
 **Status:** building. Done: lexer, parser, tree-walking interpreter, type and unit
-checker, bytecode VM, reverse stepping. Next: WASM playground. The plan is in
+checker, bytecode VM, reverse stepping, WASM playground. Not yet hosted. The plan is in
 [docs/spec.yaml](docs/spec.yaml).
 
 ```
@@ -57,6 +57,28 @@ hand-written ones, stepping back to the start restored every earlier state and a
 matched the first run ([results](docs/results/reverse-stepping.md),
 [ADR 0007](docs/decisions/0007-reverse-stepping-with-undo-records.md)). History stops
 at 100,000 instructions, so an endless loop ends with a step-limit status.
+
+## Playground
+
+`web/` is a single page in strict TypeScript with no framework. The `unitlang-wasm`
+crate compiles the checker and the stepping VM to WebAssembly, and the page draws
+everything from one JSON state per step ([ADR 0008](docs/decisions/0008-line-steps-and-a-json-boundary-for-the-playground.md)).
+It rechecks the program 250 ms after typing stops and underlines each problem in
+the source; the line that runs next is highlighted. Buttons step forwards or back by
+line or by instruction, run to the end, or rewind. Panels show the call frames (locals
+by slot number, since the VM does not record their names yet), the operand stack,
+globals and printed output.
+
+```bash
+brew install wasm-bindgen   # must match the crate's pinned 0.2.130
+make web-test               # builds the wasm module, then ESLint, tsc and Vitest
+make web-dev                # serves the playground on localhost:5173
+```
+
+The Vitest suite tests the JSON decoders, the editor's highlight layout and the panel
+text, and drives the real wasm module through the decoders in Node. Nothing checks the
+page in a browser yet, and there is no screenshot here for the same reason. The
+release build is 418 KB of wasm (143 KB gzipped) and 10 KB of JavaScript.
 
 Snapshot tests use [insta](https://insta.rs). After an intended change to output,
 rerun with `INSTA_UPDATE=always` and review the diff in `tests/snapshots/` before

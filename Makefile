@@ -1,7 +1,7 @@
 SAFE := tools/safe-run.sh
 RUST := PATH="/opt/homebrew/opt/rustup/bin:$$PATH"
 
-.PHONY: lint test check wasm
+.PHONY: lint test check wasm web-test web-dev web-build
 
 lint:
 	$(RUST) cargo fmt --check
@@ -20,3 +20,16 @@ check: lint test
 wasm:
 	$(RUST) $(SAFE) cargo build -p unitlang-wasm --release --target wasm32-unknown-unknown --locked
 	wasm-bindgen --target web --out-dir web/pkg target/wasm32-unknown-unknown/release/unitlang_wasm.wasm
+
+web/node_modules: web/package-lock.json
+	cd web && npm ci --no-audit --no-fund
+	touch $@
+
+web-test: wasm web/node_modules
+	cd web && npx eslint . --max-warnings 0 && npx tsc -p . && npx vitest run --coverage
+
+web-dev: wasm web/node_modules
+	cd web && npx vite
+
+web-build: wasm web/node_modules
+	cd web && npx vite build

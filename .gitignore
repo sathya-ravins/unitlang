@@ -24,3 +24,4 @@ data/interim/
 *.pt
 .DS_Store
 web/pkg/
+web/coverage/
