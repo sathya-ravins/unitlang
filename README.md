@@ -24,6 +24,7 @@ Needs Rust 1.85 or later (Homebrew `rustup` is keg-only, so the Makefile puts it
 ```bash
 make lint   # rustfmt, clippy (pedantic), style check
 make test   # unit and snapshot tests
+make coverage  # line coverage of the language crate, fails under 80% (cargo-llvm-cov)
 make check  # lint, test, gitleaks, trivy
 ```
 

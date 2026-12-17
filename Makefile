@@ -1,7 +1,7 @@
 SAFE := tools/safe-run.sh
 RUST := PATH="/opt/homebrew/opt/rustup/bin:$$PATH"
 
-.PHONY: lint test check wasm web-test web-dev web-build
+.PHONY: lint test coverage check wasm web-test web-dev web-build
 
 lint:
 	$(RUST) cargo fmt --check
@@ -10,6 +10,12 @@ lint:
 
 test:
 	$(RUST) $(SAFE) cargo test --locked
+
+# The binary's argument handling in main.rs is left out: it is glue, and the
+# floor applies to the language crate's library code.
+coverage:
+	$(RUST) $(SAFE) cargo llvm-cov --locked -p unitlang --summary-only \
+		--ignore-filename-regex 'src/main\.rs' --fail-under-lines 80
 
 check: lint test
 	gitleaks detect --no-banner
