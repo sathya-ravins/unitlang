@@ -2,8 +2,8 @@
 
 A small language where units of measure are part of the type system, with a browser playground that can step backwards through execution.
 
-**Status:** building. Done: lexer, parser, tree-walking interpreter. Next: unit
-checker, bytecode VM, reverse stepping, WASM playground. The plan is in
+**Status:** building. Done: lexer, parser, tree-walking interpreter, type and unit
+checker. Next: bytecode VM, reverse stepping, WASM playground. The plan is in
 [docs/spec.yaml](docs/spec.yaml).
 
 ```
@@ -27,15 +27,24 @@ make test   # unit and snapshot tests
 make check  # lint, test, gitleaks, trivy
 ```
 
-Run a program with the tree-walking interpreter:
+Check a program, or check and then run it with the tree-walking interpreter:
 
 ```bash
+cargo run -q -- check examples/projectile.ul
 cargo run -q -- run examples/projectile.ul   # past the fence: 40.77471967380224 m
 ```
 
-The interpreter checks units as it runs, so `3[m] + 2[s]` stops with an error at the
-`+`. Calls nest at most 100 deep for now; [ADR 0004](docs/decisions/0004-runtime-unit-checks-in-the-interpreter.md)
-explains both choices.
+The checker rejects `3[m] + 2[s]` before anything runs, even in a branch that never
+executes, and reports every error rather than the first. To do that without flow
+analysis it is stricter than the interpreter in a few places: functions and units are
+declared at the top level and above their first use, and a power of a quantity with a
+unit is a number written in the source. [ADR 0005](docs/decisions/0005-static-checker-stricter-than-the-interpreter.md)
+lists the rules. On 3000 generated programs, none that the checker accepted hit a type
+or unit error at run time ([results](docs/results/checker-agreement.md)).
+
+The interpreter checks units again as it runs. Calls nest at most 100 deep for now;
+[ADR 0004](docs/decisions/0004-runtime-unit-checks-in-the-interpreter.md) explains both
+choices.
 
 Snapshot tests use [insta](https://insta.rs). After an intended change to output,
 rerun with `INSTA_UPDATE=always` and review the diff in `tests/snapshots/` before
