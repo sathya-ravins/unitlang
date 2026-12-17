@@ -2,10 +2,15 @@
 //!
 //! `9.81[m/s^2]` has the dimension `{m: 1, s: -2}`. Multiplying quantities adds
 //! exponents, dividing subtracts them, and addition needs both sides to match. The
-//! interpreter checks this at run time; the unit checker will check it before.
+//! checker applies these rules before a program runs and the interpreter again while
+//! it runs.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
+use std::hash::BuildHasher;
+
+use crate::ast::{UnitExpr, UnitExprKind};
+use crate::diagnostics::Diagnostic;
 
 /// Base units every program can use without declaring them: the seven SI base units.
 pub const SI_BASE_UNITS: [&str; 7] = ["m", "s", "kg", "A", "K", "mol", "cd"];
@@ -72,6 +77,54 @@ impl Dimension {
         }
         Some(Self { exponents })
     }
+}
+
+/// The dimension a unit annotation such as `[kg*m/s^2]` stands for.
+///
+/// # Errors
+///
+/// A base unit that is not in `known_units`, or an exponent outside the `i32` range.
+pub fn resolve<S: BuildHasher>(
+    unit: &UnitExpr,
+    known_units: &HashSet<String, S>,
+) -> Result<Dimension, Diagnostic> {
+    let overflow = || {
+        Diagnostic::new(
+            "unit power out of range",
+            unit.span.clone(),
+            "exponent does not fit in 32 bits",
+        )
+    };
+    match &unit.kind {
+        UnitExprKind::Dimensionless => Ok(Dimension::dimensionless()),
+        UnitExprKind::Base(name) if known_units.contains(name) => Ok(Dimension::base(name)),
+        UnitExprKind::Base(name) => Err(Diagnostic::new(
+            format!("unknown unit `{name}`"),
+            unit.span.clone(),
+            "not an SI base unit or a declared unit",
+        )
+        .with_note(format!("declare it first with `unit {name};`"))),
+        UnitExprKind::Mul(lhs, rhs) => resolve(lhs, known_units)?
+            .mul(&resolve(rhs, known_units)?)
+            .ok_or_else(overflow),
+        UnitExprKind::Div(lhs, rhs) => resolve(lhs, known_units)?
+            .div(&resolve(rhs, known_units)?)
+            .ok_or_else(overflow),
+        UnitExprKind::Pow(base, power) => {
+            resolve(base, known_units)?.pow(*power).ok_or_else(overflow)
+        }
+    }
+}
+
+/// `power` as an `i32` if it is a whole number in range: the only powers a quantity
+/// with a unit can be raised to.
+#[must_use]
+pub fn whole_power(power: f64) -> Option<i32> {
+    let in_range =
+        power.fract() == 0.0 && power >= f64::from(i32::MIN) && power <= f64::from(i32::MAX);
+    // The cast saturates out of range, and `in_range` drops those values.
+    #[allow(clippy::cast_possible_truncation)]
+    in_range.then_some(power as i32)
 }
 
 /// Writes the dimension in source syntax without brackets: `kg*m/s^2`, `1/s`,

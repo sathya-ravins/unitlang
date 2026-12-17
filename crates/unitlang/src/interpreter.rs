@@ -1,7 +1,7 @@
 //! Tree-walking interpreter over the syntax tree.
 //!
-//! Units are checked here at run time: adding `[m]` to `[s]` stops the program with a
-//! diagnostic at the `+`. The static unit checker (milestone 4) will reject the same
+//! Units are checked here at run time as well: adding `[m]` to `[s]` stops the program
+//! with a diagnostic at the `+`. The static checker (`checker.rs`) rejects the same
 //! programs before they run; this interpreter is the reference it is tested against.
 //! The language has no closures (ADR 0002), so a function body sees its own locals
 //! and the globals, never the caller's locals.
@@ -12,11 +12,11 @@ use std::rc::Rc;
 
 use crate::ast::{
     BinaryOp, Block, ElseBranch, Expr, ExprKind, FnDecl, Ident, Program, Stmt, StmtKind, Type,
-    UnaryOp, UnitExpr, UnitExprKind,
+    UnaryOp, UnitExpr,
 };
 use crate::diagnostics::Diagnostic;
 use crate::lexer::Span;
-use crate::units::{Dimension, SI_BASE_UNITS};
+use crate::units::{self, Dimension, SI_BASE_UNITS};
 
 /// Each unitlang call nests several Rust frames. 200 calls overflowed a 2 MB test
 /// thread in a debug build; 100 fits there and in a 1 MB release stack (ADR 0004).
@@ -445,7 +445,7 @@ impl Interpreter<'_> {
                 if da.is_dimensionless() {
                     return Ok(quantity(a.powf(b), Dimension::dimensionless()));
                 }
-                let power = whole_power(b).ok_or_else(|| {
+                let power = units::whole_power(b).ok_or_else(|| {
                     Diagnostic::new(
                         format!("cannot raise [{da}] to the power {b}"),
                         rhs.span.clone(),
@@ -561,42 +561,6 @@ impl Interpreter<'_> {
     }
 
     fn resolve_unit(&self, unit: &UnitExpr) -> RunResult<Dimension> {
-        let overflow = || {
-            Diagnostic::new(
-                "unit power out of range",
-                unit.span.clone(),
-                "exponent does not fit in 32 bits",
-            )
-        };
-        match &unit.kind {
-            UnitExprKind::Dimensionless => Ok(Dimension::dimensionless()),
-            UnitExprKind::Base(name) if self.units.contains(name) => Ok(Dimension::base(name)),
-            UnitExprKind::Base(name) => Err(Diagnostic::new(
-                format!("unknown unit `{name}`"),
-                unit.span.clone(),
-                "not an SI base unit or a declared unit",
-            )
-            .with_note(format!("declare it first with `unit {name};`"))),
-            UnitExprKind::Mul(lhs, rhs) => self
-                .resolve_unit(lhs)?
-                .mul(&self.resolve_unit(rhs)?)
-                .ok_or_else(overflow),
-            UnitExprKind::Div(lhs, rhs) => self
-                .resolve_unit(lhs)?
-                .div(&self.resolve_unit(rhs)?)
-                .ok_or_else(overflow),
-            UnitExprKind::Pow(base, power) => {
-                self.resolve_unit(base)?.pow(*power).ok_or_else(overflow)
-            }
-        }
+        units::resolve(unit, &self.units)
     }
-}
-
-/// `power` as an `i32` if it is a whole number in range.
-fn whole_power(power: f64) -> Option<i32> {
-    let in_range =
-        power.fract() == 0.0 && power >= f64::from(i32::MIN) && power <= f64::from(i32::MAX);
-    // The cast saturates out of range, and `in_range` drops those values.
-    #[allow(clippy::cast_possible_truncation)]
-    in_range.then_some(power as i32)
 }
