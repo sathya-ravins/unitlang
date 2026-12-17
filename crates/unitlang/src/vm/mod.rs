@@ -11,6 +11,9 @@
 //! frame, chosen by where its `let` sits in the source. Globals, functions and units are
 //! still defined when their statement runs, so they are looked up at run time by an
 //! index into a name table.
+//!
+//! `Stepper` (in `stepper.rs`) runs the same machine one instruction at a time and
+//! keeps an undo record per instruction, so the playground can step backwards.
 
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -23,6 +26,9 @@ use crate::diagnostics::Diagnostic;
 use crate::lexer::Span;
 use crate::units::{self, Dimension, SI_BASE_UNITS};
 use crate::value::{self, Value, ValueType};
+
+mod stepper;
+pub use stepper::{MAX_RECORDED_STEPS, Position, Snapshot, Status, Stepper};
 
 /// Frames live on the heap, so this limit only guards against runaway recursion.
 pub const MAX_CALL_DEPTH: usize = 10_000;
@@ -167,7 +173,10 @@ pub fn compile(program: &Program) -> Bytecode {
 /// The first run-time error, as `interpreter::run` would report it, except that
 /// recursion may go `MAX_CALL_DEPTH` calls deep.
 pub fn run(program: &Program, out: &mut String) -> Result<(), Diagnostic> {
-    Vm::new(&compile(program), out).run()
+    let mut vm = Vm::new(Rc::new(compile(program)));
+    let result = vm.run();
+    out.push_str(&vm.out);
+    result
 }
 
 struct FunctionCompiler<'b> {
@@ -462,6 +471,7 @@ fn intern(names: &mut Vec<String>, name: &str) -> usize {
         })
 }
 
+#[derive(Debug, Clone, Copy)]
 struct Frame {
     function: usize,
     ip: usize,
@@ -471,9 +481,9 @@ struct Frame {
 
 type RunResult<T> = Result<T, Diagnostic>;
 
-struct Vm<'b, 'out> {
-    bytecode: &'b Bytecode,
-    out: &'out mut String,
+struct Vm {
+    bytecode: Rc<Bytecode>,
+    out: String,
     stack: Vec<Value>,
     locals: Vec<Value>,
     frames: Vec<Frame>,
@@ -481,24 +491,24 @@ struct Vm<'b, 'out> {
     /// Defined functions by `Bytecode::function_names` index.
     defined: Vec<Option<usize>>,
     /// Names of every function defined so far, including ones that are never called.
-    defined_names: HashSet<&'b str>,
+    defined_names: HashSet<String>,
     units: HashSet<String>,
 }
 
-impl<'b, 'out> Vm<'b, 'out> {
-    fn new(bytecode: &'b Bytecode, out: &'out mut String) -> Self {
+impl Vm {
+    fn new(bytecode: Rc<Bytecode>) -> Self {
         Self {
-            bytecode,
-            out,
-            stack: Vec::new(),
             locals: vec![Value::Nothing; bytecode.functions[0].slots],
+            globals: vec![None; bytecode.globals.len()],
+            defined: vec![None; bytecode.function_names.len()],
+            bytecode,
+            out: String::new(),
+            stack: Vec::new(),
             frames: vec![Frame {
                 function: 0,
                 ip: 0,
                 base: 0,
             }],
-            globals: vec![None; bytecode.globals.len()],
-            defined: vec![None; bytecode.function_names.len()],
             defined_names: HashSet::new(),
             units: SI_BASE_UNITS.iter().map(|&u| u.to_owned()).collect(),
         }
@@ -512,91 +522,102 @@ impl<'b, 'out> Vm<'b, 'out> {
         self.stack.last().expect("the compiler balances the stack")
     }
 
-    fn run(mut self) -> RunResult<()> {
-        let bytecode = self.bytecode;
-        loop {
-            let frame = self.frames.last_mut().expect("main frame is never popped");
-            let op = &bytecode.functions[frame.function].code[frame.ip];
-            frame.ip += 1;
-            let base = frame.base;
-            match op {
-                Op::Number { value, unit } => {
-                    let dim = match unit {
-                        Some(unit) => units::resolve(unit, &self.units)?,
-                        None => Dimension::dimensionless(),
-                    };
-                    self.stack.push(Value::Quantity { value: *value, dim });
-                }
-                Op::Bool(b) => self.stack.push(Value::Bool(*b)),
-                Op::Str(text) => self.stack.push(Value::Str(Rc::clone(text))),
-                Op::Nothing => self.stack.push(Value::Nothing),
-                Op::LoadLocal(slot) => self.stack.push(self.locals[base + slot].clone()),
-                Op::LoadGlobal { global, span } => self.load_global(*global, span)?,
-                Op::CheckLet { name, ty, span } => self.check_let(name, ty.as_ref(), span)?,
-                Op::StoreLocal(slot) => self.locals[base + slot] = self.pop(),
-                Op::DefineGlobal(global) => self.globals[*global] = Some(self.pop()),
-                Op::AssignLocal { slot, name, span } => {
-                    let value = self.pop();
-                    check_assign(&self.locals[base + slot], &value, name, span)?;
-                    self.locals[base + slot] = value;
-                }
-                Op::AssignGlobal {
-                    global,
-                    name_span,
-                    span,
-                } => self.assign_global(*global, name_span, span)?,
-                Op::Pop => {
+    fn run(&mut self) -> RunResult<()> {
+        while !self.step()? {}
+        Ok(())
+    }
+
+    /// The instruction the next `step` runs.
+    fn current_op(&self) -> &Op {
+        let frame = self.frames.last().expect("main frame is never popped");
+        &self.bytecode.functions[frame.function].code[frame.ip]
+    }
+
+    /// Runs one instruction. Returns true once the program has halted.
+    fn step(&mut self) -> RunResult<bool> {
+        let bytecode = Rc::clone(&self.bytecode);
+        let frame = self.frames.last_mut().expect("main frame is never popped");
+        let op = &bytecode.functions[frame.function].code[frame.ip];
+        frame.ip += 1;
+        let base = frame.base;
+        match op {
+            Op::Number { value, unit } => {
+                let dim = match unit {
+                    Some(unit) => units::resolve(unit, &self.units)?,
+                    None => Dimension::dimensionless(),
+                };
+                self.stack.push(Value::Quantity { value: *value, dim });
+            }
+            Op::Bool(b) => self.stack.push(Value::Bool(*b)),
+            Op::Str(text) => self.stack.push(Value::Str(Rc::clone(text))),
+            Op::Nothing => self.stack.push(Value::Nothing),
+            Op::LoadLocal(slot) => self.stack.push(self.locals[base + slot].clone()),
+            Op::LoadGlobal { global, span } => self.load_global(*global, span)?,
+            Op::CheckLet { name, ty, span } => self.check_let(name, ty.as_ref(), span)?,
+            Op::StoreLocal(slot) => self.locals[base + slot] = self.pop(),
+            Op::DefineGlobal(global) => self.globals[*global] = Some(self.pop()),
+            Op::AssignLocal { slot, name, span } => {
+                let value = self.pop();
+                check_assign(&self.locals[base + slot], &value, name, span)?;
+                self.locals[base + slot] = value;
+            }
+            Op::AssignGlobal {
+                global,
+                name_span,
+                span,
+            } => self.assign_global(*global, name_span, span)?,
+            Op::Pop => {
+                self.pop();
+            }
+            Op::Unary { op, operand_span } => {
+                let operand = self.pop();
+                self.stack.push(value::unary(*op, operand, operand_span)?);
+            }
+            Op::Binary { op, span, rhs_span } => {
+                let right = self.pop();
+                let left = self.pop();
+                let result = value::binary(*op, &left, &right, span, rhs_span)?;
+                self.stack.push(result);
+            }
+            Op::BoolOperand { op, span } => {
+                value::bool_operand(*op, self.peek(), span)?;
+            }
+            Op::ShortCircuit { when, target } => {
+                if *self.peek() == Value::Bool(*when) {
+                    self.jump(*target);
+                } else {
                     self.pop();
                 }
-                Op::Unary { op, operand_span } => {
-                    let operand = self.pop();
-                    self.stack.push(value::unary(*op, operand, operand_span)?);
-                }
-                Op::Binary { op, span, rhs_span } => {
-                    let right = self.pop();
-                    let left = self.pop();
-                    let result = value::binary(*op, &left, &right, span, rhs_span)?;
-                    self.stack.push(result);
-                }
-                Op::BoolOperand { op, span } => {
-                    value::bool_operand(*op, self.peek(), span)?;
-                }
-                Op::ShortCircuit { when, target } => {
-                    if *self.peek() == Value::Bool(*when) {
-                        self.jump(*target);
-                    } else {
-                        self.pop();
-                    }
-                }
-                Op::JumpUnless { target, span } => {
-                    let cond = self.pop();
-                    if !value::condition(&cond, span)? {
-                        self.jump(*target);
-                    }
-                }
-                Op::Jump(target) => self.jump(*target),
-                Op::Print { args } => {
-                    let first = self.stack.len() - args;
-                    for value in self.stack.drain(first..) {
-                        self.out.push_str(&value.to_string());
-                    }
-                    self.out.push('\n');
-                    self.stack.push(Value::Nothing);
-                }
-                Op::Call { site } => self.call(&bytecode.call_sites[*site])?,
-                Op::Return { span } => self.return_from_call(span)?,
-                Op::ReturnOutsideFunction { span } => {
-                    return Err(Diagnostic::new(
-                        "`return` outside a function",
-                        span.clone(),
-                        "only allowed inside `fn`",
-                    ));
-                }
-                Op::DefineFn(index) => self.define_fn(*index)?,
-                Op::DeclareUnit(name) => self.declare_unit(name)?,
-                Op::Halt => return Ok(()),
             }
+            Op::JumpUnless { target, span } => {
+                let cond = self.pop();
+                if !value::condition(&cond, span)? {
+                    self.jump(*target);
+                }
+            }
+            Op::Jump(target) => self.jump(*target),
+            Op::Print { args } => {
+                let first = self.stack.len() - args;
+                for value in self.stack.drain(first..) {
+                    self.out.push_str(&value.to_string());
+                }
+                self.out.push('\n');
+                self.stack.push(Value::Nothing);
+            }
+            Op::Call { site } => self.call(&bytecode.call_sites[*site])?,
+            Op::Return { span } => self.return_from_call(span)?,
+            Op::ReturnOutsideFunction { span } => {
+                return Err(Diagnostic::new(
+                    "`return` outside a function",
+                    span.clone(),
+                    "only allowed inside `fn`",
+                ));
+            }
+            Op::DefineFn(index) => self.define_fn(*index)?,
+            Op::DeclareUnit(name) => self.declare_unit(name)?,
+            Op::Halt => return Ok(true),
         }
+        Ok(false)
     }
 
     fn load_global(&mut self, global: usize, span: &Span) -> RunResult<()> {
@@ -665,7 +686,7 @@ impl<'b, 'out> Vm<'b, 'out> {
     }
 
     fn define_fn(&mut self, index: usize) -> RunResult<()> {
-        let bytecode = self.bytecode;
+        let bytecode = Rc::clone(&self.bytecode);
         let decl = bytecode.functions[index]
             .decl
             .as_ref()
@@ -678,7 +699,7 @@ impl<'b, 'out> Vm<'b, 'out> {
                 "choose another name",
             ));
         }
-        self.defined_names.insert(&name.name);
+        self.defined_names.insert(name.name.clone());
         if let Some(called) = bytecode.function_names.iter().position(|n| *n == name.name) {
             self.defined[called] = Some(index);
         }
@@ -693,7 +714,8 @@ impl<'b, 'out> Vm<'b, 'out> {
                 "no `fn` with this name has run yet",
             ));
         };
-        let function = &self.bytecode.functions[index];
+        let bytecode = Rc::clone(&self.bytecode);
+        let function = &bytecode.functions[index];
         let decl = function
             .decl
             .as_ref()
@@ -753,7 +775,8 @@ impl<'b, 'out> Vm<'b, 'out> {
 
     fn return_from_call(&mut self, span: &Span) -> RunResult<()> {
         let frame = self.frames.pop().expect("`Return` only runs inside a call");
-        let decl = self.bytecode.functions[frame.function]
+        let bytecode = Rc::clone(&self.bytecode);
+        let decl = bytecode.functions[frame.function]
             .decl
             .as_ref()
             .expect("a called function has a decl");
