@@ -14,6 +14,7 @@ use std::rc::Rc;
 
 use crate::ast::Program;
 use crate::diagnostics::Diagnostic;
+use crate::lexer::Span;
 use crate::value::Value;
 
 use super::{Frame, Op, Vm, compile};
@@ -262,6 +263,58 @@ impl Stepper {
         true
     }
 
+    /// Source span of the instruction that runs next.
+    #[must_use]
+    pub fn current_span(&self) -> Span {
+        self.span_at(self.top_frame())
+    }
+
+    /// Runs instructions until the next one belongs to a different source line or
+    /// call frame, or the program stops. Entering a call stops on the callee's first
+    /// line, so this is "step into".
+    pub fn step_line(&mut self, lines: &LineIndex) -> &Status {
+        let start = self.line_key(self.vm.frames.len(), self.top_frame(), lines);
+        while self.step() == &Status::Running
+            && self.line_key(self.vm.frames.len(), self.top_frame(), lines) == start
+        {}
+        &self.status
+    }
+
+    /// Undoes instructions back to the first one of the previous source line, the
+    /// mirror of `step_line`. Returns false at the start of the program.
+    pub fn step_back_line(&mut self, lines: &LineIndex) -> bool {
+        if !self.step_back() {
+            return false;
+        }
+        let line = self.line_key(self.vm.frames.len(), self.top_frame(), lines);
+        // Each undo record holds the frame that was on top before its instruction
+        // ran, which is where undoing it leaves the machine.
+        while self
+            .history
+            .last()
+            .is_some_and(|undo| self.line_key(undo.frames, &undo.top, lines) == line)
+        {
+            self.step_back();
+        }
+        true
+    }
+
+    fn top_frame(&self) -> &Frame {
+        self.vm.frames.last().expect("main frame is never popped")
+    }
+
+    fn span_at(&self, frame: &Frame) -> Span {
+        let spans = &self.vm.bytecode.functions[frame.function].spans;
+        // Once `Halt` has run, `ip` is one past the end; show the `Halt` itself.
+        spans[frame.ip.min(spans.len() - 1)].clone()
+    }
+
+    /// Two positions are on the same line only within the same call frame, so a
+    /// recursive call to a one-line function still counts as a new line.
+    fn line_key(&self, depth: usize, frame: &Frame, lines: &LineIndex) -> (usize, usize) {
+        (depth, lines.line(self.span_at(frame).start))
+    }
+
     #[must_use]
     pub fn snapshot(&self) -> Snapshot {
         let vm = &self.vm;
@@ -297,5 +350,27 @@ impl Stepper {
             globals,
             output: vm.out.clone(),
         }
+    }
+}
+
+/// Maps byte offsets in a source text to zero-based line numbers.
+pub struct LineIndex {
+    /// Byte offset where each line starts; the first is always 0.
+    starts: Vec<usize>,
+}
+
+impl LineIndex {
+    #[must_use]
+    pub fn new(source: &str) -> Self {
+        let starts = std::iter::once(0)
+            .chain(source.match_indices('\n').map(|(at, _)| at + 1))
+            .collect();
+        Self { starts }
+    }
+
+    /// The line holding byte `offset`. An offset past the end is on the last line.
+    #[must_use]
+    pub fn line(&self, offset: usize) -> usize {
+        self.starts.partition_point(|&start| start <= offset) - 1
     }
 }

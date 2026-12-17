@@ -28,7 +28,7 @@ use crate::units::{self, Dimension, SI_BASE_UNITS};
 use crate::value::{self, Value, ValueType};
 
 mod stepper;
-pub use stepper::{MAX_RECORDED_STEPS, Position, Snapshot, Status, Stepper};
+pub use stepper::{LineIndex, MAX_RECORDED_STEPS, Position, Snapshot, Status, Stepper};
 
 /// Frames live on the heap, so this limit only guards against runaway recursion.
 pub const MAX_CALL_DEPTH: usize = 10_000;
@@ -127,6 +127,9 @@ pub struct CallSite {
 pub struct Function {
     pub decl: Option<Rc<FnDecl>>,
     pub code: Vec<Op>,
+    /// Source span each instruction was compiled from, parallel to `code`. The
+    /// playground steps by the line a span starts on.
+    pub spans: Vec<Span>,
     /// Local slots the function needs, parameters first.
     pub slots: usize,
 }
@@ -149,6 +152,7 @@ pub fn compile(program: &Program) -> Bytecode {
         functions: vec![Function {
             decl: None,
             code: Vec::new(),
+            spans: Vec::new(),
             slots: 0,
         }],
         call_sites: Vec::new(),
@@ -159,10 +163,14 @@ pub fn compile(program: &Program) -> Bytecode {
     for stmt in &program.stmts {
         main.stmt(stmt);
     }
+    let end = program.stmts.last().map_or(0, |stmt| stmt.span.end);
+    main.span = end..end;
     main.emit(Op::Halt);
-    let (code, slots) = main.finish();
-    bytecode.functions[0].code = code;
-    bytecode.functions[0].slots = slots;
+    let (code, spans, slots) = main.finish();
+    let top_level = &mut bytecode.functions[0];
+    top_level.code = code;
+    top_level.spans = spans;
+    top_level.slots = slots;
     bytecode
 }
 
@@ -179,10 +187,18 @@ pub fn run(program: &Program, out: &mut String) -> Result<(), Diagnostic> {
     result
 }
 
+/// The `}` that ends `block`, where falling off its end is shown.
+fn closing_brace(block: &Block) -> Span {
+    block.span.end - 1..block.span.end
+}
+
 struct FunctionCompiler<'b> {
     bytecode: &'b mut Bytecode,
     in_function: bool,
     code: Vec<Op>,
+    spans: Vec<Span>,
+    /// Span recorded for the next emitted instruction.
+    span: Span,
     /// Visible locals, one list per block, innermost last. At the top level this is
     /// empty outside `if` and `while` blocks, where `let` defines a global.
     scopes: Vec<Vec<(String, usize)>>,
@@ -196,18 +212,21 @@ impl<'b> FunctionCompiler<'b> {
             bytecode,
             in_function,
             code: Vec::new(),
+            spans: Vec::new(),
+            span: 0..0,
             scopes: Vec::new(),
             next_slot: 0,
             max_slots: 0,
         }
     }
 
-    fn finish(self) -> (Vec<Op>, usize) {
-        (self.code, self.max_slots)
+    fn finish(self) -> (Vec<Op>, Vec<Span>, usize) {
+        (self.code, self.spans, self.max_slots)
     }
 
     fn emit(&mut self, op: Op) -> usize {
         self.code.push(op);
+        self.spans.push(self.span.clone());
         self.code.len() - 1
     }
 
@@ -259,6 +278,12 @@ impl<'b> FunctionCompiler<'b> {
     }
 
     fn stmt(&mut self, stmt: &Stmt) {
+        let outer = std::mem::replace(&mut self.span, stmt.span.clone());
+        self.stmt_ops(stmt);
+        self.span = outer;
+    }
+
+    fn stmt_ops(&mut self, stmt: &Stmt) {
         match &stmt.kind {
             StmtKind::Let { name, ty, value } => {
                 self.expr(value);
@@ -303,6 +328,9 @@ impl<'b> FunctionCompiler<'b> {
                 then_block,
                 else_branch,
             } => {
+                // A multi-line `if` would otherwise put every header instruction on
+                // its first line, which is right, but also its jumps, which are not.
+                self.span = cond.span.clone();
                 self.expr(cond);
                 let skip_then = self.emit(Op::JumpUnless {
                     target: 0,
@@ -312,6 +340,7 @@ impl<'b> FunctionCompiler<'b> {
                 match else_branch {
                     None => self.patch(skip_then),
                     Some(branch) => {
+                        self.span = closing_brace(then_block);
                         let skip_else = self.emit(Op::Jump(0));
                         self.patch(skip_then);
                         match branch {
@@ -324,12 +353,14 @@ impl<'b> FunctionCompiler<'b> {
             }
             StmtKind::While { cond, body } => {
                 let top = self.code.len();
+                self.span = cond.span.clone();
                 self.expr(cond);
                 let exit = self.emit(Op::JumpUnless {
                     target: 0,
                     span: cond.span.clone(),
                 });
                 self.block(body);
+                self.span = closing_brace(body);
                 self.emit(Op::Jump(top));
                 self.patch(exit);
             }
@@ -361,6 +392,7 @@ impl<'b> FunctionCompiler<'b> {
         self.bytecode.functions.push(Function {
             decl: Some(Rc::new(decl.clone())),
             code: Vec::new(),
+            spans: Vec::new(),
             slots: 0,
         });
         let mut body = FunctionCompiler::new(self.bytecode, true);
@@ -369,13 +401,15 @@ impl<'b> FunctionCompiler<'b> {
             body.declare_local(&param.name.name);
         }
         body.block(&decl.body);
+        body.span = closing_brace(&decl.body);
         body.emit(Op::Nothing);
         body.emit(Op::Return {
             span: decl.body.span.clone(),
         });
-        let (code, slots) = body.finish();
+        let (code, spans, slots) = body.finish();
         let function = &mut self.bytecode.functions[index];
         function.code = code;
+        function.spans = spans;
         function.slots = slots;
         index
     }
