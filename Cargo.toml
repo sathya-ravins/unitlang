@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/unitlang"]
+members = ["crates/unitlang", "crates/unitlang-wasm"]
 resolver = "3"
 
 [workspace.package]
