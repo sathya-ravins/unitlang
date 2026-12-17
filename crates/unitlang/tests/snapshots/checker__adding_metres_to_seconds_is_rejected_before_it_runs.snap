@@ -1,0 +1,14 @@
+---
+source: crates/unitlang/tests/checker.rs
+assertion_line: 34
+expression: "rendered.join(\"\")"
+---
+Error: cannot add [m] and [s]
+   ╭─[ input.ul:3:7 ]
+   │
+ 3 │ print(d + t);
+   │       ──┬──  
+   │         ╰──── left is [m], right is [s]
+   │ 
+   │ Note: both sides need the same unit; multiply or divide to convert
+───╯
