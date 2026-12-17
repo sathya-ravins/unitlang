@@ -3,7 +3,7 @@
 A small language where units of measure are part of the type system, with a browser playground that can step backwards through execution.
 
 **Status:** building. Done: lexer, parser, tree-walking interpreter, type and unit
-checker. Next: bytecode VM, reverse stepping, WASM playground. The plan is in
+checker, bytecode VM. Next: reverse stepping, WASM playground. The plan is in
 [docs/spec.yaml](docs/spec.yaml).
 
 ```
@@ -27,7 +27,7 @@ make test   # unit and snapshot tests
 make check  # lint, test, gitleaks, trivy
 ```
 
-Check a program, or check and then run it with the tree-walking interpreter:
+Check a program, or check and then run it on the bytecode VM:
 
 ```bash
 cargo run -q -- check examples/projectile.ul
@@ -42,9 +42,13 @@ unit is a number written in the source. [ADR 0005](docs/decisions/0005-static-ch
 lists the rules. On 3000 generated programs, none that the checker accepted hit a type
 or unit error at run time ([results](docs/results/checker-agreement.md)).
 
-The interpreter checks units again as it runs. Calls nest at most 100 deep for now;
-[ADR 0004](docs/decisions/0004-runtime-unit-checks-in-the-interpreter.md) explains both
-choices.
+Units are checked again as the program runs. The tree-walking interpreter recurses in
+Rust and stops at 100 nested calls ([ADR 0004](docs/decisions/0004-runtime-unit-checks-in-the-interpreter.md)).
+`run` uses a bytecode VM instead: calls push frames onto a heap `Vec`, so recursion
+goes 10,000 calls deep. The interpreter stays as the reference the VM is tested
+against; on 3000 generated programs and 33 hand-written ones they print the same
+output and stop with the same error at the same span
+([results](docs/results/vm-agreement.md), [ADR 0006](docs/decisions/0006-bytecode-vm-checked-against-the-interpreter.md)).
 
 Snapshot tests use [insta](https://insta.rs). After an intended change to output,
 rerun with `INSTA_UPDATE=always` and review the diff in `tests/snapshots/` before
