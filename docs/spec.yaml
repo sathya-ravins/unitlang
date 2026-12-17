@@ -17,6 +17,11 @@ stack:
   - {name: "ariadne", area: diagnostics, why: "Clear error messages with source spans."}
   - {name: "wasm-bindgen + wasm-pack", area: web, why: "Exposes the interpreter to JavaScript."}
   - {name: "insta", area: testing, why: "Snapshot tests for parser and error output."}
+  - {name: "serde + serde_json", area: web, why: "Turns the playground state into one JSON string per step, so the JavaScript side needs no bound class per value (ADR 0008)."}
+  - {name: "TypeScript + Vite", area: web, why: "Typed playground code with no framework; Vite bundles it with the wasm-pack output."}
+  - {name: "Vitest", area: testing, why: "Unit tests for the JSON decoder, the editor's line layout and the wasm session through its JavaScript bindings."}
+  - {name: "Playwright + axe-core", area: testing, why: "Drives the built playground in Chromium and checks it against WCAG 2.2 AA."}
+  - {name: "cargo-llvm-cov", area: testing, why: "Line coverage for the language crate, with an 80% floor in make coverage."}
 unique:
   - {name: "Units in the type system", what: "Numbers carry units (m, s, kg) and the checker rejects adding metres to seconds while allowing m/s*s.", why: "Catches a real class of bugs at compile time; few toy languages do it."}
   - {name: "Reverse stepping", what: "The bytecode VM records state deltas so the playground can step backwards as well as forwards.", why: "Time-travel debugging, shown in a beginner-friendly way."}
@@ -24,3 +29,70 @@ milestones: ["Lexer", "Parser", "Tree-walking interpreter", "Type and unit check
 concepts: ["Lexing and parsing", "ASTs", "Type checking", "Bytecode and stack machines", "Dimensional analysis"]
 interview: ["Why a Pratt parser?", "How do you unify units in multiplication?"]
 risks: ["Scope creep: freeze the feature list"]
+walkthrough:
+  overview: "A Rust workspace with two crates. crates/unitlang holds the language: a logos lexer, a hand-written Pratt parser that recovers at statement boundaries, a static type and unit checker, a tree-walking interpreter and a bytecode compiler with a stack VM. vm/stepper.rs records an undo entry before every VM instruction, so a program can be stepped backwards. crates/unitlang-wasm wraps the parser, checker and stepper in one Session class for the browser, and web/ is a TypeScript playground that redraws the editor, stack, frames and output from the JSON state after every step. Numbers carry a dimension (a map from base unit to integer power), so the checker rejects 2[m] + 3[s] and accepts 20[m/s] * 4[s]."
+  files:
+    - path: crates/unitlang/src/units.rs
+      explanation: "Dimensions and the rules for combining them: the core of the unit system."
+      key_lines:
+        - "A Dimension is a BTreeMap from base unit name to a non-zero i32 exponent. Zero exponents are removed, so equal dimensions compare equal with == and the empty map means dimensionless."
+        - "combine() adds the other side's exponents (sign +1 for multiply, -1 for divide) with checked_add and checked_mul, so an exponent overflow becomes a diagnostic instead of wrapping."
+        - "resolve() turns a written unit such as [kg*m/s^2] into a Dimension; a name that is neither an SI base unit nor declared with `unit` is an error with a note on how to declare it."
+        - "whole_power() accepts only whole powers in the i32 range: a quantity with a unit can be squared but not raised to 0.5."
+    - path: crates/unitlang/src/parser.rs
+      explanation: "Recursive descent for statements and a Pratt loop for expressions (ADR 0003)."
+      key_lines:
+        - "infix_binding_power() gives each operator a left and a right power: || (1,2), && (3,4), comparisons (5,6), + - (7,8), * / (9,10), ^ (14,13). The right power below the left makes ^ right-associative."
+        - "PREFIX_BINDING_POWER is 11, between * and ^, so -x^2 parses as -(x^2)."
+        - "synchronise() skips to the next semicolon, the closing brace of a skipped block, or a token that starts a statement, so one parse reports every error rather than only the first."
+    - path: crates/unitlang/src/checker.rs
+      explanation: "Walks the AST before the program runs and infers a type with a unit for every expression (ADR 0005)."
+      key_lines:
+        - "binary() checks both sides of && and || even though the right side may not run; the checker is stricter than the interpreter on purpose."
+        - "+, - and comparisons need equal dimensions; * and / combine them through Dimension::mul and div."
+        - "power_result() needs a dimensionless power; if the base has a unit, the power must be a number written in the source, because the result's unit depends on its value."
+        - "Every error is collected with report(), so one check lists all problems with their spans."
+    - path: crates/unitlang/src/interpreter.rs
+      explanation: "The tree-walking interpreter from milestone 3. It checks types and units again at run time (ADR 0004), and it is the reference the VM is tested against."
+      key_lines:
+        - "MAX_CALL_DEPTH is 100, because each unitlang call recurses on the Rust stack."
+        - "A Flow value carries return out of nested blocks without using Rust errors for control flow."
+    - path: crates/unitlang/src/vm/mod.rs
+      explanation: "Compiles the AST to a flat list of Op instructions per function and runs them on a value stack with heap-allocated frames (ADR 0006)."
+      key_lines:
+        - "Locals get a slot index at compile time (LoadLocal, StoreLocal); globals get an index into an interned name table and are checked for a definition when the instruction runs."
+        - "Op::Number keeps its UnitExpr and resolves it when the literal runs, because a `unit` declaration is a statement that may not have run yet."
+        - "Instructions that can fail keep a source span, so a run-time error points at the same text as the interpreter's error."
+        - "MAX_CALL_DEPTH is 10,000: frames live on the heap, so the limit only stops runaway recursion."
+    - path: crates/unitlang/src/vm/stepper.rs
+      explanation: "Forward and backward stepping on top of the VM (ADR 0007)."
+      key_lines:
+        - "undo_record() is built from the instruction alone before it runs, so it is also right for an instruction that fails halfway, such as a Binary that pops both operands and then finds the units differ."
+        - "Undo stores deltas (stack length, consumed values, the local or global slot it overwrote, output length), so one step costs the same however much state the program holds. Return is the exception: it saves the returning frame's locals."
+        - "step() stops with StepLimit after MAX_RECORDED_STEPS (100,000) instructions, so an endless loop in the browser cannot fill memory."
+        - "step_back_line() undoes until the previous source line starts, using the frame each undo record saved."
+    - path: crates/unitlang-wasm/src/lib.rs
+      explanation: "The Session class the playground uses: open checks the program, then step, stepBack, stepLine, stepBackLine, runToEnd and rewind move the stepper (ADR 0008)."
+      key_lines:
+        - "open() parses and checks before it builds a Stepper, so the browser never runs a program the checker rejected."
+        - "state() returns one JSON string with source position, frames, stack, globals, output and status; the page redraws everything from it after each step."
+    - path: web/src/state.ts
+      explanation: "Decodes the JSON contract with the wasm session."
+      key_lines:
+        - "decodeState() checks every field's shape once and throws ContractError on a mismatch, so a change on the Rust side fails loudly instead of drawing blank panels."
+    - path: web/src/source.ts
+      explanation: "Lays out the editor's highlight layer under the textarea."
+      key_lines:
+        - "byteToUtf16() converts Rust byte offsets to JavaScript string indexes, since spans from the Rust side count UTF-8 bytes."
+        - "layoutLines() splits the source into lines, marks the current one and cuts error ranges out as separate pieces; an empty range still shows as one character."
+    - path: crates/unitlang/tests/checker.rs
+      explanation: "Property-style test: a fixed-seed generator writes 3000 straight-line programs and the checker's verdict is compared with what the interpreter does."
+      key_lines:
+        - "An accepted program must not fail with a type or unit error at run time; a rejected program without && or || must fail."
+        - "The test fails if either side has 500 programs or fewer, so a generator change cannot quietly stop testing one direction."
+results:
+  - {metric: "Checker against interpreter, generated programs", value: "3000 programs (1023 accepted, 1977 rejected); 0 accepted programs hit a type or unit error at run time", source: "docs/results/checker-agreement.md"}
+  - {metric: "Bytecode VM against interpreter", value: "3000 generated + 34 hand-written programs; 0 differences in output or error", source: "docs/results/vm-agreement.md"}
+  - {metric: "Reverse stepping", value: "500 generated + 30 hand-written programs; 0 snapshots differed after stepping back or replaying", source: "docs/results/reverse-stepping.md"}
+  - {metric: "Deepest recursion in tests", value: "9000 calls in the VM; the interpreter stops at 100", source: "docs/results/vm-agreement.md"}
+  - {metric: "Line coverage of the language crate", value: "95.51% (2317 lines, 104 missed); checker.rs lowest at 86.64%", source: "docs/results/coverage.md"}
