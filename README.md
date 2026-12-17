@@ -3,7 +3,7 @@
 A small language where units of measure are part of the type system, with a browser playground that can step backwards through execution.
 
 **Status:** building. Done: lexer, parser, tree-walking interpreter, type and unit
-checker, bytecode VM. Next: reverse stepping, WASM playground. The plan is in
+checker, bytecode VM, reverse stepping. Next: WASM playground. The plan is in
 [docs/spec.yaml](docs/spec.yaml).
 
 ```
@@ -49,6 +49,14 @@ goes 10,000 calls deep. The interpreter stays as the reference the VM is tested
 against; on 3000 generated programs and 33 hand-written ones they print the same
 output and stop with the same error at the same span
 ([results](docs/results/vm-agreement.md), [ADR 0006](docs/decisions/0006-bytecode-vm-checked-against-the-interpreter.md)).
+
+`vm::Stepper` runs the same VM one instruction at a time and keeps an undo record per
+instruction, so execution can step backwards, including out of an error. Each record
+holds only what that instruction can change. On 500 generated programs and 30
+hand-written ones, stepping back to the start restored every earlier state and a replay
+matched the first run ([results](docs/results/reverse-stepping.md),
+[ADR 0007](docs/decisions/0007-reverse-stepping-with-undo-records.md)). History stops
+at 100,000 instructions, so an endless loop ends with a step-limit status.
 
 Snapshot tests use [insta](https://insta.rs). After an intended change to output,
 rerun with `INSTA_UPDATE=always` and review the diff in `tests/snapshots/` before
