@@ -25,3 +25,5 @@ data/interim/
 .DS_Store
 web/pkg/
 web/coverage/
+web/test-results/
+web/playwright-report/

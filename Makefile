@@ -1,7 +1,7 @@
 SAFE := tools/safe-run.sh
 RUST := PATH="/opt/homebrew/opt/rustup/bin:$$PATH"
 
-.PHONY: lint test coverage check wasm web-test web-dev web-build
+.PHONY: lint test coverage check wasm web-test web-e2e web-dev web-build
 
 lint:
 	$(RUST) cargo fmt --check
@@ -33,6 +33,10 @@ web/node_modules: web/package-lock.json
 
 web-test: wasm web/node_modules
 	cd web && npx eslint . --max-warnings 0 && npx tsc -p . && npx vitest run --coverage
+
+# Chromium against the production build; needs `npx playwright install chromium` once.
+web-e2e: wasm web/node_modules
+	cd web && npx playwright test
 
 web-dev: wasm web/node_modules
 	cd web && npx vite

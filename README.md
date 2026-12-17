@@ -73,13 +73,21 @@ globals and printed output.
 ```bash
 brew install wasm-bindgen   # must match the crate's pinned 0.2.130
 make web-test               # builds the wasm module, then ESLint, tsc and Vitest
+make web-e2e                # Playwright in Chromium against the production build
 make web-dev                # serves the playground on localhost:5173
 ```
 
+![The playground paused inside range(), with its frame, the operand stack and globals](docs/images/playground.png)
+
 The Vitest suite tests the JSON decoders, the editor's highlight layout and the panel
-text, and drives the real wasm module through the decoders in Node. Nothing checks the
-page in a browser yet, and there is no screenshot here for the same reason. The
-release build is 418 KB of wasm (143 KB gzipped) and 10 KB of JavaScript.
+text, and drives the real wasm module through the decoders in Node. Five Playwright
+tests load the production build in Chromium: run the example to the end and rewind,
+step into `range` and back out by line, type a unit error and see it underlined, use
+the buttons from the keyboard, and check the page with axe against WCAG 2.2 AA. The
+first axe run found the source textarea had no accessible name; it now has one. The
+screenshot above comes from the same suite (`UPDATE_SCREENSHOT=1 npx playwright test`).
+The editor does not wrap long lines, so the example's first comment is cut off at
+this width. The release build is 418 KB of wasm (143 KB gzipped) and 10 KB of JavaScript.
 
 Snapshot tests use [insta](https://insta.rs). After an intended change to output,
 rerun with `INSTA_UPDATE=always` and review the diff in `tests/snapshots/` before
