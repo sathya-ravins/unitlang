@@ -2,7 +2,7 @@
 
 A small language where units of measure are part of the type system, with a browser playground that can step backwards through execution.
 
-**Status:** building. Done: lexer, parser, tree-walking interpreter, type and unit
+**Status:** built and tested locally. It has a lexer, parser, tree-walking interpreter, type and unit
 checker, bytecode VM, reverse stepping, WASM playground. Not yet hosted. The plan is in
 [docs/spec.yaml](docs/spec.yaml).
 
