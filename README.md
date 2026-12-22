@@ -3,7 +3,7 @@
 A small language where units of measure are part of the type system, with a browser playground that can step backwards through execution.
 
 **Status:** built and tested locally. It has a lexer, parser, tree-walking interpreter, type and unit
-checker, bytecode VM, reverse stepping, WASM playground. Not yet hosted. The plan is in
+checker, bytecode VM, reverse stepping, WASM playground. The plan is in
 [docs/spec.yaml](docs/spec.yaml).
 
 ```
@@ -60,6 +60,9 @@ matched the first run ([results](docs/results/reverse-stepping.md),
 at 100,000 instructions, so an endless loop ends with a step-limit status.
 
 ## Playground
+
+**Try it:** <https://sathya-ravins.github.io/unitlang/>. CI publishes it to GitHub Pages after
+every green push to `main`.
 
 `web/` is a single page in strict TypeScript with no framework. The `unitlang-wasm`
 crate compiles the checker and the stepping VM to WebAssembly, and the page draws
