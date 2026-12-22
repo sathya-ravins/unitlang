@@ -83,7 +83,7 @@ make web-dev                # serves the playground on localhost:5173
 ![The playground paused inside range(), with its frame, the operand stack and globals](docs/images/playground.png)
 
 The Vitest suite tests the JSON decoders, the editor's highlight layout and the panel
-text, and drives the real wasm module through the decoders in Node. Five Playwright
+text, and drives the real wasm module through the decoders in Node. Six Playwright
 tests load the production build in Chromium: run the example to the end and rewind,
 step into `range` and back out by line, type a unit error and see it underlined, use
 the buttons from the keyboard, and check the page with axe against WCAG 2.2 AA. The

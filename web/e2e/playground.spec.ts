@@ -56,6 +56,16 @@ test("has no WCAG 2.2 AA violations", async ({ page }) => {
   expect(results.violations).toEqual([]);
 });
 
+// A long message scrolls, and a scroll box has to be reachable from the keyboard.
+test("has no WCAG 2.2 AA violations while showing an error", async ({ page }) => {
+  await page.getByLabel("Program source").fill("let a = 3[m] + 2[s];");
+  await expect(page.getByRole("region", { name: "Problems" })).toContainText("cannot add [m] and [s]");
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(results.violations).toEqual([]);
+});
+
 // Writes the README image; run with UPDATE_SCREENSHOT=1 after a visual change.
 test("captures the README screenshot", async ({ page }) => {
   test.skip(!process.env.UPDATE_SCREENSHOT, "set UPDATE_SCREENSHOT=1 to rewrite the image");
